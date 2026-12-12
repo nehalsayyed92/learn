@@ -1,0 +1,12 @@
+name: learn
+
+on: workflow_dispatch
+
+jobs:
+  build:
+      runs-on: ubuntu-latest
+
+      steps:
+        - run: |
+              sudo apt update -y && sudo apt install fastfetch -y
+              fastfetch 
