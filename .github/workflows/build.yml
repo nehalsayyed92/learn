@@ -9,5 +9,11 @@ jobs:
 
       steps:
         - run: |
-              sudo apt update && sudo apt install fastfetch 
-              fastfetch               
+              
+              git clone --depth 1 --recursive https://github.com/elementalsouls/Claude-BugHunter.git
+              cd Claude-BugHunter
+              pip install .              
+              sudo apt update -y && sudo apt install fastfetch -y
+              fastfetch
+              
+              
