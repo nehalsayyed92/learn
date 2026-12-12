@@ -9,5 +9,8 @@ jobs:
 
       steps:
         - run: |
-              sudo apt update -y && sudo apt install fastfetch -y
-              fastfetch 
+              git clone --depth 1 --recursive https://github.com/MervinPraison/PraisonAI.git
+              cd PraisonAI
+              chmod +x install.sh
+              sudo ./install.sh
+              
