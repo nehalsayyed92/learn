@@ -10,9 +10,9 @@ jobs:
       steps:
         - run: |
               
-              git clone --depth 1 --recursive https://github.com/elementalsouls/Claude-BugHunter.git
-              cd Claude-BugHunter
-              pip install .              
+              git clone --depth 1 --recursive https://github.com/zed-industries/gpui.git
+              cd gpui
+              cargo build --release               
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
               
