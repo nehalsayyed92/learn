@@ -13,7 +13,7 @@ jobs:
               git clone --depth 1 --recursive https://github.com/elementalsouls/Claude-BugHunter.git
               cd Claude-BugHunter
               pip install .              
-              sudo apt update -y && sudo apt install neofetch -y
-              neofetch
+              sudo apt update -y && sudo apt install fastfetch -y
+              fastfetch
               
               
