@@ -10,8 +10,8 @@ jobs:
       steps:
         - run: |
               
-              git clone --depth 1 --recursive  https://github.com/elementalsouls/Claude-BugHunter.git
-              cd Claude-BugHunter
+              git clone --depth 1 --recursive https://github.com/opencv/opencv-python.git
+              cd opencv-python
               pip install .              
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
