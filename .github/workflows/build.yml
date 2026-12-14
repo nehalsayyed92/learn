@@ -12,7 +12,9 @@ jobs:
               wget https://github.com/AlexsJones/llmfit/releases/download/v1.1.24/llmfit-v1.1.24-x86_64-unknown-linux-gnu.tar.gz
               tar xvzf llmfit-v1.1.24-x86_64-unknown-linux-gnu.tar.gz
               ls
-              ls la llmfit-v1.1.24-x86_64-unknown-linux-gnu
+              ls llmfit-v1.1.24-x86_64-unknown-linux-gnu
+              ls llmfit-v1.1.24-x86_64-unknown-linux-gnu
+              ./llmfit-v1.1.24-x86_64-unknown-linux-gnu/llmfit
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
               
