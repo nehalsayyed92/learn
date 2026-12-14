@@ -9,10 +9,8 @@ jobs:
 
       steps:
         - run: |
-              
-              git clone --depth 1 --recursive https://github.com/opencv/opencv-python.git
-              cd opencv-python
-              pip install .              
+              tar xvzf https://github.com/AlexsJones/llmfit/releases/download/v1.1.24/llmfit-v1.1.24-x86_64-unknown-linux-gnu.tar.gz
+              ls
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
               
