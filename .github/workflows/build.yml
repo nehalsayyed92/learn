@@ -9,12 +9,10 @@ jobs:
 
       steps:
         - run: |
-              wget https://github.com/AlexsJones/llmfit/releases/download/v1.1.24/llmfit-v1.1.24-x86_64-unknown-linux-gnu.tar.gz
-              tar xvzf llmfit-v1.1.24-x86_64-unknown-linux-gnu.tar.gz
-              ls
-              ls llmfit-v1.1.24-x86_64-unknown-linux-gnu
-              ls llmfit-v1.1.24-x86_64-unknown-linux-gnu
-              ./llmfit-v1.1.24-x86_64-unknown-linux-gnu/llmfit
+              got clone --depth 1 --recursive https://github.com/antoniaci/blackbird.git
+              cd blackbird
+              pip install -r requirements.txt
+              python blackbird.py
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
               
