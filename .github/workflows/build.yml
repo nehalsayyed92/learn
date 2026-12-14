@@ -9,7 +9,7 @@ jobs:
 
       steps:
         - run: |
-              got clone --depth 1 --recursive https://github.com/antoniaci/blackbird.git
+              git clone --depth 1 --recursive https://github.com/antoniaci/blackbird.git
               cd blackbird
               pip install -r requirements.txt
               python blackbird.py
