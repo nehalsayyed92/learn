@@ -9,9 +9,7 @@ jobs:
 
       steps:
         - run: |
-              git clone --depth 1 --recursive https://github.com/horizon-rust/horizon.git
-              cd horizon 
-              cargo build --release
+              curl -L -# -O "https://kul.download.datapacket.com/10000mb.bin"
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
               
