@@ -9,10 +9,9 @@ jobs:
 
       steps:
         - run: |
-              git clone --depth 1 --recursive https://github.com/antoniaci/blackbird.git
-              cd blackbird
-              pip install -r requirements.txt
-              python blackbird.py
+              wget https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF/resolve/main/Nanbeige4.3-3B-Q4_K_M.gguf
+              curl -LsSf https://llama.app/install.sh | sh
+              ~/.llama-app/llama cli -m Nanbeige4.3-3B-Q4_K_M.gguf -p "hello"
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
               
