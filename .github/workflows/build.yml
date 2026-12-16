@@ -9,7 +9,10 @@ jobs:
 
       steps:
         - run: |
-              wget https://kul.download.datapacket.com/1000mb.bin
+              git clone https://github.com/ferhatozcelik/jetpack-compose-template.git
+              cd jetpack-compose-template
+              chmod +x gradlew
+              ./gradlew assembleDebug --no-daemon
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
               
