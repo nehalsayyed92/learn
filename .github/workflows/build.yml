@@ -9,7 +9,7 @@ jobs:
 
       steps:
         - run: |
-              curl -L -# -O "https://kul.download.datapacket.com/1000mb.bin"
+              wget https://kul.download.datapacket.com/1000mb.bin
               sudo apt update -y && sudo apt install fastfetch -y
               fastfetch
               
