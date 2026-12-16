@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       test_url:
-        description: "Direct URL to download for testing"
+        description: "Direct URL to download (must support HTTP Range for aria2c)"
         required: true
-        default: "https://speed.cloudflare.com/__down?bytes=104857600"
+        default: "https://ash-speed.hetzner.com/100MB.bin"
         type: string
       aria2_connections:
         description: "Number of parallel connections for aria2c (-x / -s)"
@@ -42,18 +42,19 @@ jobs:
           ITERATIONS: ${{ inputs.runs_per_tool }}
         run: |
           python3 - << 'EOF'
-          import os, subprocess, time, shutil
+          import os, subprocess, sys, time
 
           url = os.environ["TEST_URL"]
           conns = os.environ["CONNECTIONS"]
           iters = int(os.environ["ITERATIONS"])
           out_file = "/tmp/speedtest_payload.bin"
+          ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
 
           tools = {
-              "wget": ["wget", "-q", "-O", out_file, url],
-              "curl": ["curl", "-sL", "-o", out_file, url],
+              "wget": ["wget", "-q", "-U", ua, "-O", out_file, url],
+              "curl": ["curl", "-sSLf", "-A", ua, "-o", out_file, url],
               f"aria2c ({conns}x)": [
-                  "aria2c", "-q", "-x", conns, "-s", conns,
+                  "aria2c", "-q", "-U", ua, "-x", conns, "-s", conns,
                   "--allow-overwrite=true", "-d", "/tmp", "-o", "speedtest_payload.bin", url
               ],
           }
@@ -70,8 +71,12 @@ jobs:
                       os.remove(out_file)
 
                   start = time.perf_counter()
-                  subprocess.run(cmd, check=True)
+                  proc = subprocess.run(cmd, capture_output=True, text=True)
                   elapsed = time.perf_counter() - start
+
+                  if proc.returncode != 0:
+                      print(f"ERROR: {name} failed (exit {proc.returncode}): {proc.stderr.strip()}", file=sys.stderr)
+                      sys.exit(proc.returncode)
 
                   size_bytes = os.path.getsize(out_file)
                   size_mb = size_bytes / (1024 * 1024)
@@ -88,7 +93,6 @@ jobs:
           if os.path.exists(out_file):
               os.remove(out_file)
 
-          # Print to console and write to GitHub Actions Step Summary
           summary_lines = [
               "### Download Speed Test Results",
               f"- **Target URL:** `{url}`",
