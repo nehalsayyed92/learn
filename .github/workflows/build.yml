@@ -1,67 +1,83 @@
-name: Download Speed Benchmark (wget vs curl vs aria2)
+name: Aria2 Extreme Speed Benchmark
 
 on:
   workflow_dispatch:
     inputs:
       test_url:
-        description: "Direct URL to download (must support HTTP Range for aria2c)"
+        description: "Direct URL (1GB recommended to let TCP & 16 streams saturate)"
         required: true
-        default: "https://ash-speed.hetzner.com/100MB.bin"
+        default: "https://ash-speed.hetzner.com/1GB.bin"
         type: string
-      aria2_connections:
-        description: "Number of parallel connections for aria2c (-x / -s)"
-        required: true
-        default: "8"
-        type: string
-      runs_per_tool:
-        description: "Number of test iterations per tool (averaged)"
+      runs_per_profile:
+        description: "Number of test iterations per profile"
         required: true
         default: "3"
         type: string
+      use_ramdisk:
+        description: "Write to /dev/shm (RAM) to eliminate SSD I/O bottlenecks"
+        required: true
+        default: true
+        type: boolean
 
 jobs:
-  benchmark:
-    name: Benchmark Download Tools
+  aria2-extreme:
+    name: Benchmark Aria2 Tuning Profiles
     runs-on: ubuntu-latest
 
     steps:
-      - name: Ensure tools are installed
+      - name: Install aria2
         run: |
           if ! command -v aria2c &> /dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq aria2
           fi
-          echo "wget:  $(wget --version | head -n 1)"
-          echo "curl:  $(curl --version | head -n 1)"
-          echo "aria2: $(aria2c --version | head -n 1)"
+          aria2c --version | head -n 1
 
-      - name: Run speed test and generate summary
+      - name: Run extreme aria2 benchmark
         env:
           TEST_URL: ${{ inputs.test_url }}
-          CONNECTIONS: ${{ inputs.aria2_connections }}
-          ITERATIONS: ${{ inputs.runs_per_tool }}
+          ITERATIONS: ${{ inputs.runs_per_profile }}
+          USE_RAMDISK: ${{ inputs.use_ramdisk }}
         run: |
           python3 - << 'EOF'
           import os, subprocess, sys, time
 
           url = os.environ["TEST_URL"]
-          conns = os.environ["CONNECTIONS"]
           iters = int(os.environ["ITERATIONS"])
-          out_file = "/tmp/speedtest_payload.bin"
+          use_ram = os.environ["USE_RAMDISK"].lower() == "true"
+
+          target_dir = "/dev/shm" if use_ram else "/tmp"
+          out_name = "aria2_extreme_payload.bin"
+          out_file = os.path.join(target_dir, out_name)
           ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
 
-          tools = {
-              "wget": ["wget", "-q", "-U", ua, "-O", out_file, url],
-              "curl": ["curl", "-sSLf", "-A", ua, "-o", out_file, url],
-              f"aria2c ({conns}x)": [
-                  "aria2c", "-q", "-U", ua, "-x", conns, "-s", conns,
-                  "--allow-overwrite=true", "-d", "/tmp", "-o", "speedtest_payload.bin", url
+          # Note: Standard aria2 caps -x at 16 per server
+          profiles = {
+              "aria2c (8x default)": [
+                  "aria2c", "-q", "-U", ua,
+                  "-x", "8", "-s", "8",
+                  "--allow-overwrite=true",
+                  "-d", target_dir, "-o", out_name, url
+              ],
+              "aria2c (16x extreme)": [
+                  "aria2c", "-q", "-U", ua,
+                  "-x", "16",                       # Max connections per server
+                  "-s", "16",                       # Split file into 16 parallel segments
+                  "-k", "1M",                       # 1MB min split size (forces full 16-way split)
+                  "--file-allocation=none",         # Zero pre-allocation delay before transfer
+                  "--disk-cache=64M",               # Buffer 64MB in RAM before flushing
+                  "--enable-http-pipelining=true",  # Pipeline requests to cut round-trip latency
+                  "--lowest-speed-limit=1M",        # Drop & replace stalled streams < 1 MB/s
+                  "--max-tries=3",
+                  "--retry-wait=1",
+                  "--allow-overwrite=true",
+                  "-d", target_dir, "-o", out_name, url
               ],
           }
 
           results = []
 
-          for name, cmd in tools.items():
+          for name, cmd in profiles.items():
               speeds = []
               durations = []
               size_mb = 0.0
@@ -93,18 +109,21 @@ jobs:
           if os.path.exists(out_file):
               os.remove(out_file)
 
+          storage_mode = "RAM Disk (/dev/shm)" if use_ram else "Runner SSD (/tmp)"
           summary_lines = [
-              "### Download Speed Test Results",
+              "### Aria2 Extreme Speed Benchmark",
               f"- **Target URL:** `{url}`",
-              f"- **Iterations per tool:** `{iters}`",
+              f"- **Storage Target:** `{storage_mode}`",
+              f"- **Iterations:** `{iters}`",
               "",
-              "| Tool | File Size | Avg Time | Avg Speed | Peak Speed |",
-              "| :--- | :---: | :---: | :---: | :---: |",
+              "| Profile | File Size | Avg Time | Avg Speed | Peak Speed | Peak Gbps |",
+              "| :--- | :---: | :---: | :---: | :---: | :---: |",
           ]
 
           for name, size_mb, avg_time, avg_speed, peak_speed in results:
+              peak_gbps = (peak_speed * 8) / 1000
               summary_lines.append(
-                  f"| **{name}** | {size_mb:.2f} MB | {avg_time:.2f} s | **{avg_speed:.2f} MB/s** | {peak_speed:.2f} MB/s |"
+                  f"| **{name}** | {size_mb:.2f} MB | {avg_time:.2f} s | **{avg_speed:.2f} MB/s** | {peak_speed:.2f} MB/s | {peak_gbps:.2f} Gbps |"
               )
 
           output = "\n".join(summary_lines)
