@@ -1,19 +1,111 @@
-name: learn
+name: Download Speed Benchmark (wget vs curl vs aria2)
 
-on: workflow_dispatch
-
+on:
+  workflow_dispatch:
+    inputs:
+      test_url:
+        description: "Direct URL to download for testing"
+        required: true
+        default: "https://speed.cloudflare.com/__down?bytes=104857600"
+        type: string
+      aria2_connections:
+        description: "Number of parallel connections for aria2c (-x / -s)"
+        required: true
+        default: "8"
+        type: string
+      runs_per_tool:
+        description: "Number of test iterations per tool (averaged)"
+        required: true
+        default: "3"
+        type: string
 
 jobs:
-  build:
-      runs-on: ubuntu-latest
+  benchmark:
+    name: Benchmark Download Tools
+    runs-on: ubuntu-latest
 
-      steps:
-        - run: |
-              git clone https://github.com/ferhatozcelik/jetpack-compose-template.git
-              cd jetpack-compose-template
-              chmod +x gradlew
-              ./gradlew assembleDebug --no-daemon
-              sudo apt update -y && sudo apt install fastfetch -y
-              fastfetch
-              
-              
+    steps:
+      - name: Ensure tools are installed
+        run: |
+          if ! command -v aria2c &> /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq aria2
+          fi
+          echo "wget:  $(wget --version | head -n 1)"
+          echo "curl:  $(curl --version | head -n 1)"
+          echo "aria2: $(aria2c --version | head -n 1)"
+
+      - name: Run speed test and generate summary
+        env:
+          TEST_URL: ${{ inputs.test_url }}
+          CONNECTIONS: ${{ inputs.aria2_connections }}
+          ITERATIONS: ${{ inputs.runs_per_tool }}
+        run: |
+          python3 - << 'EOF'
+          import os, subprocess, time, shutil
+
+          url = os.environ["TEST_URL"]
+          conns = os.environ["CONNECTIONS"]
+          iters = int(os.environ["ITERATIONS"])
+          out_file = "/tmp/speedtest_payload.bin"
+
+          tools = {
+              "wget": ["wget", "-q", "-O", out_file, url],
+              "curl": ["curl", "-sL", "-o", out_file, url],
+              f"aria2c ({conns}x)": [
+                  "aria2c", "-q", "-x", conns, "-s", conns,
+                  "--allow-overwrite=true", "-d", "/tmp", "-o", "speedtest_payload.bin", url
+              ],
+          }
+
+          results = []
+
+          for name, cmd in tools.items():
+              speeds = []
+              durations = []
+              size_mb = 0.0
+
+              for i in range(iters):
+                  if os.path.exists(out_file):
+                      os.remove(out_file)
+
+                  start = time.perf_counter()
+                  subprocess.run(cmd, check=True)
+                  elapsed = time.perf_counter() - start
+
+                  size_bytes = os.path.getsize(out_file)
+                  size_mb = size_bytes / (1024 * 1024)
+                  speed_mbps = size_mb / elapsed
+
+                  durations.append(elapsed)
+                  speeds.append(speed_mbps)
+
+              avg_time = sum(durations) / iters
+              avg_speed = sum(speeds) / iters
+              peak_speed = max(speeds)
+              results.append((name, size_mb, avg_time, avg_speed, peak_speed))
+
+          if os.path.exists(out_file):
+              os.remove(out_file)
+
+          # Print to console and write to GitHub Actions Step Summary
+          summary_lines = [
+              "### Download Speed Test Results",
+              f"- **Target URL:** `{url}`",
+              f"- **Iterations per tool:** `{iters}`",
+              "",
+              "| Tool | File Size | Avg Time | Avg Speed | Peak Speed |",
+              "| :--- | :---: | :---: | :---: | :---: |",
+          ]
+
+          for name, size_mb, avg_time, avg_speed, peak_speed in results:
+              summary_lines.append(
+                  f"| **{name}** | {size_mb:.2f} MB | {avg_time:.2f} s | **{avg_speed:.2f} MB/s** | {peak_speed:.2f} MB/s |"
+              )
+
+          output = "\n".join(summary_lines)
+          print(output)
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(output + "\n")
+          EOF
