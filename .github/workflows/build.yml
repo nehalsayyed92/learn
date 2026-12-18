@@ -10,10 +10,11 @@ jobs:
       steps:
          - name: Run Termux commands
            run: |
-             docker run --rm termux/termux-docker sh -c "
-             pkg update -y &&
-             pkg upgrade -y &&
-             pkg install -y neofetch &&
-             neofetch"
+              docker run --rm termux/termux-docker sh -c "
+              pkg update -y &&
+              pkg install -y clang fastfetch &&
+              clang -shared -x c /dev/null -o \$PREFIX/lib/libjnigraphics.so &&
+              fastfetch --logo none"
+
 
              
