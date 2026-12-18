@@ -5,11 +5,11 @@ on: workflow_dispatch
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: archlinux:latest
-
+    container: alpine:latest
     steps:
       - name: Install and verify Rust
         run: |
-          pacman -Syu --noconfirm rust
-          rustc --version
-          cargo --version
+           apk update && apk upgrade 
+           apk add rustc cargo
+           cargo --version 
+           rustc --version 
