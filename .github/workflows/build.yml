@@ -9,6 +9,7 @@ jobs:
 
       steps:
         - run: |
-             sudo apt update && sudo apt install neofetch cpu-checker -y
-             neofetch 
-             kvm-ok
+             docker run -it termux/termux-docker
+             pkg update -y && pkg install fastfetch -y
+             fastfetch 
+             
