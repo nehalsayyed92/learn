@@ -8,8 +8,11 @@ jobs:
 
 
       steps:
-        - run: |
-             docker run termux/termux-docker
-             pkg update -y && pkg install fastfetch -y
-             fastfetch 
+         - name: Run Termux commands
+           run: |
+             docker run --rm termux/termux-docker sh -c "
+             pkg update -y &&
+             pkg install -y fastfetch &&
+             fastfetch"
+
              
