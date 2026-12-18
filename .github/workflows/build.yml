@@ -13,7 +13,7 @@ jobs:
              docker run --rm termux/termux-docker sh -c "
              pkg update -y &&
              pkg upgrade -y &&
-             pkg install -y fastfetch &&
-             fastfetch"
+             pkg install -y neofetch &&
+             neofetch"
 
              
