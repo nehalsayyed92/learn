@@ -4,16 +4,12 @@ on: workflow_dispatch
 
 jobs:
   build:
-      runs-on: ubuntu-latest
-      container: archlinux:latest 
+    runs-on: ubuntu-latest
+    container: archlinux:latest
 
-
-      steps:
-          - name: Run Termux commands
-            run: |
-              pacman -Sy cargo rustc
-              rustc --version
-              cargo --version
-
-
-             
+    steps:
+      - name: Install and verify Rust
+        run: |
+          pacman -Syu --noconfirm rust
+          rustc --version
+          cargo --version
