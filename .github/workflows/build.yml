@@ -12,13 +12,9 @@ jobs:
             run: |
               docker run --rm termux/termux-docker sh -c '
               pkg update -y &&
-              pkg install -y clang binutils fastfetch &&
-              for lib in $(readelf -d $PREFIX/bin/fastfetch | awk "/NEEDED/ {gsub(/\[|\]/, \"\", \$5); print \$5}"); do
-              if [ ! -f "$PREFIX/lib/$lib" ] && [ ! -f "/system/lib64/$lib" ]; then
-               clang -shared -x c /dev/null -o "$PREFIX/lib/$lib"
-              fi
-              done &&
-              fastfetch --logo none'
+              pkg install -y cargo rustc &&
+              rustc --version
+              cargo --version'
 
 
              
