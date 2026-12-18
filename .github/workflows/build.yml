@@ -4,11 +4,11 @@ on: workflow_dispatch
 
 jobs:
   build:
-      runs-on: ubuntu-latest
+      runs-on: ubuntu-slim
 
 
       steps:
         - run: |
-             sudo apt update && sudo apt install fastfetch cpu-checker -y
-             fastfetch 
+             sudo apt update && sudo apt install neofetch cpu-checker -y
+             neofetch 
              kvm-ok
