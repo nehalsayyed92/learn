@@ -9,7 +9,7 @@ jobs:
 
       steps:
         - run: |
-             docker run -it termux/termux-docker
+             docker run termux/termux-docker
              pkg update -y && pkg install fastfetch -y
              fastfetch 
              
