@@ -5,16 +5,15 @@ on: workflow_dispatch
 jobs:
   build:
       runs-on: ubuntu-24.04-arm
+      container: archlinux:latest 
 
 
       steps:
           - name: Run Termux commands
             run: |
-              docker run --rm termux/termux-docker sh -c '
-              pkg update -y &&
-              pkg install -y rust &&
+              pacman -Sy cargo rustc
               rustc --version
-              cargo --version'
+              cargo --version
 
 
              
