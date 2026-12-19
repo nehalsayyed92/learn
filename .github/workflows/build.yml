@@ -13,3 +13,5 @@ jobs:
            apk add rust cargo
            cargo --version 
            rustc --version 
+           apk add fastfetch 
+           fastfetch 
