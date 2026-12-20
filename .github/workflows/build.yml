@@ -5,17 +5,11 @@ on: workflow_dispatch
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: alpine:latest
+    container: fedora:latest
     steps:
       - name: Install and verify Rust
         run: |
-           apk update && apk upgrade 
-           apk add rust cargo dotnet10-sdk
-
-           cargo --version 
-           rustc --version 
-           apk add fastfetch 
-           dotnet new console -n MyApp
-           cd MyApp
-           dotnet run
-           fastfetch 
+            dnf update -y
+            dnf install fastfetch -y
+            fastfetch 
+            
