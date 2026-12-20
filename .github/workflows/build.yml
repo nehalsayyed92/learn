@@ -10,7 +10,8 @@ jobs:
       - name: Install and verify Rust
         run: |
            apk update && apk upgrade 
-           apk add rust cargo
+           apk add rust cargo dotnet10-sdk
+
            cargo --version 
            rustc --version 
            apk add fastfetch 
