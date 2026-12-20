@@ -9,5 +9,6 @@ jobs:
     steps:
       - name: Install and verify Rust
         run: |
+             git config --global --add safe.directory /usr/local/flutter
              flutter doctor 
             
