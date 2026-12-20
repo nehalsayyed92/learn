@@ -5,11 +5,9 @@ on: workflow_dispatch
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: fedora:latest
+    container: instrumentisto/flutter:latest
     steps:
       - name: Install and verify Rust
         run: |
-            dnf update -y
-            dnf install fastfetch -y
-            fastfetch 
+             flutter doctor 
             
