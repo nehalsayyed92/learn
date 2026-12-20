@@ -15,4 +15,7 @@ jobs:
            cargo --version 
            rustc --version 
            apk add fastfetch 
+           dotnet new console -n MyApp
+           cd MyApp
+           dotnet run
            fastfetch 
