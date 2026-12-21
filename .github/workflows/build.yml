@@ -13,5 +13,5 @@ jobs:
              flutter doctor 
              flutter create mapp 
              cd mapp 
-             flutter build 
+             flutter build linux
             
