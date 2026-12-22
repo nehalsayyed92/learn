@@ -23,5 +23,5 @@ jobs:
              rustc --version 
              cargo new mapp
              cd mapp
-             cargo build--release 
+             cargo build --release 
              
