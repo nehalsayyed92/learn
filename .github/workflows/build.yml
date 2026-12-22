@@ -5,25 +5,10 @@ on: workflow_dispatch
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: instrumentisto/flutter:latest
+    container: fedora:latest 
     steps:
-      - name: Install and verify Flutter and build obfuscated Linux release
+      - name: test 
         run: |
-          git config --global --add safe.directory /usr/local/flutter
-          flutter doctor 
-          flutter create mapp 
-          cd mapp 
-          flutter build linux --release --obfuscate --split-debug-info=build/debug-info
-      
-      - name: Upload Linux release bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: mapp-linux-release
-          path: mapp/build/linux/x64/release/bundle/
-
-      - name: Upload debug symbols
-        uses: actions/upload-artifact@v4
-        with:
-          name: mapp-linux-debug-symbols
-          path: mapp/build/debug-info/
-          
+             dnf update -y
+             dnf install fastfetch -y
+             fastfetch 
