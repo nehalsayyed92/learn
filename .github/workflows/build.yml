@@ -10,7 +10,7 @@ jobs:
       - name: test 
         run: |
              
-             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+             curl.exe --proto '=https' --tlsv1.2 -sSfL https://rustup.rs -o rustup-init.exe
+             .\rustup-init.exe
 
-             
              
