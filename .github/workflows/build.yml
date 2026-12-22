@@ -10,5 +10,8 @@ jobs:
       - name: test 
         run: |
              dnf update -y
-             dnf install fastfetch -y
-             fastfetch 
+             dnf install gcc curl -y
+             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+
+             
+             
