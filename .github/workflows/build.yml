@@ -19,7 +19,9 @@ jobs:
     - name: test 
       run: |
              
-             curl.exe --proto '=https' --tlsv1.2 -sSfL https://rustup.rs -o rustup-init.exe
-             .\rustup-init.exe
-
+             cargo --version 
+             rustc --version 
+             cargo new mapp
+             cd mapp
+             cargo build--release 
              
