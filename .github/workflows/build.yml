@@ -4,13 +4,12 @@ on: workflow_dispatch
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    container: fedora:latest 
+    runs-on: windows-latest
+     
     steps:
       - name: test 
         run: |
-             dnf update -y
-             dnf install gcc curl -y
+             
              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
              
