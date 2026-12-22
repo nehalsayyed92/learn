@@ -7,8 +7,17 @@ jobs:
     runs-on: windows-latest
      
     steps:
-      - name: test 
-        run: |
+
+    - name: Set up Rust toolchain & cache
+      uses: actions-rust-lang/setup-rust-toolchain@v2
+      with:
+          toolchain: stable
+          
+
+    
+    
+    - name: test 
+      run: |
              
              curl.exe --proto '=https' --tlsv1.2 -sSfL https://rustup.rs -o rustup-init.exe
              .\rustup-init.exe
