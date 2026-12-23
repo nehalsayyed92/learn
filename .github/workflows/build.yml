@@ -5,15 +5,21 @@ on: workflow_dispatch
 jobs:
   build:
     runs-on: windows-latest
-     
+
     steps:
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
-    
-    
-    - name: test 
-      run: |
-             
-             git clone --depth 1 --recursive https://github.com/Madhvansh/Social-Media-Event-Organizer.git
-             cd Social-Media-Event-Organizer
-             .\build.bat
+      - name: Set up CMake and Ninja (optional)
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: latest
 
+      - name: Clone and build
+        shell: cmd
+        run: |
+          git clone --depth 1 --recursive https://github.com/Madhvansh/Social-Media-Event-Organizer.git
+          cd Social-Media-Event-Organizer
+          call build.bat
