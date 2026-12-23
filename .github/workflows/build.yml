@@ -21,3 +21,33 @@ jobs:
           git clone --depth 1 --recursive https://github.com/Madhvansh/Social-Media-Event-Organizer.git
           cd Social-Media-Event-Organizer
           call build.bat
+
+      - name: Package runnable JAR
+        shell: pwsh
+        run: |
+          cd Social-Media-Event-Organizer
+
+          # Find the class containing public static void main
+          $mainFile = Get-ChildItem -Path src -Recurse -Filter *.java |
+            Select-String -Pattern "public\s+static\s+void\s+main\s*\(" |
+            Select-Object -First 1 -ExpandProperty Path
+
+          if (-not $mainFile) {
+            throw "Could not automatically find a main class in src\"
+          }
+
+          $relative = (Resolve-Path $mainFile -Relative) -replace '^\.\\src\\', '' -replace '\.java$', ''
+          $mainClass = $relative -replace '\\', '.'
+          Write-Host "Detected main class: $mainClass"
+
+          # Create runnable JAR: c = create, f = filename, e = entry point
+          jar cfe SocialMediaEventOrganizer.jar $mainClass -C out .
+
+          if ($LASTEXITCODE -ne 0) { throw "jar command failed" }
+          dir SocialMediaEventOrganizer.jar
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SocialMediaEventOrganizer-jar
+          path: Social-Media-Event-Organizer/SocialMediaEventOrganizer.jar
