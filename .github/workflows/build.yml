@@ -18,50 +18,12 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8
         run: |
-          git clone --depth 1 --recursive https://github.com/Madhvansh/Social-Media-Event-Organizer.git
-          cd Social-Media-Event-Organizer
-          call build.bat
+          git clone --depth 1 --recursive https://github.com/BullyWiiPlaza/Mario-Kart-8-Trainer.git
+          cd Mario-Kart-8-Trainer
+          call mvn package
 
-      - name: Package runnable JAR and Windows EXE
-        shell: pwsh
-        run: |
-          cd Social-Media-Event-Organizer
-
-          # 1. Auto-detect main class
-          $mainFile = Get-ChildItem -Path src -Recurse -Filter *.java |
-            Select-String -Pattern "public\s+static\s+void\s+main\s*\(" |
-            Select-Object -First 1 -ExpandProperty Path
-
-          if (-not $mainFile) {
-            throw "Could not automatically find a main class in src\"
-          }
-
-          $relative = (Resolve-Path $mainFile -Relative) -replace '^\.\\src\\', '' -replace '\.java$', ''
-          $mainClass = $relative -replace '\\', '.'
-          Write-Host "Detected main class: $mainClass"
-
-          # 2. Put the JAR inside a staging folder for jpackage
-          New-Item -ItemType Directory -Force -Path dist-input | Out-Null
-          jar cfe dist-input\SocialMediaEventOrganizer.jar $mainClass -C out .
-          if ($LASTEXITCODE -ne 0) { throw "jar command failed" }
-
-          # 3. Bundle JAR + JRE into a portable Windows EXE app image
-          jpackage `
-            --type app-image `
-            --name SocialMediaEventOrganizer `
-            --input dist-input `
-            --main-jar SocialMediaEventOrganizer.jar `
-            --main-class $mainClass `
-            --dest dist-exe
-
-          if ($LASTEXITCODE -ne 0) { throw "jpackage failed" }
-
-          # 4. Zip the portable folder for easy download
-          Compress-Archive -Path dist-exe\SocialMediaEventOrganizer -DestinationPath SocialMediaEventOrganizer-win.zip -Force
-          dir SocialMediaEventOrganizer-win.zip
-
-      - name: Upload Windows EXE artifact
+      - name: Upload built JAR
         uses: actions/upload-artifact@v4
         with:
-          name: SocialMediaEventOrganizer-win-exe
-          path: Social-Media-Event-Organizer/SocialMediaEventOrganizer-win.zip
+          name: Mario-Kart-8-Trainer-jar
+          path: Mario-Kart-8-Trainer/target/*.jar
