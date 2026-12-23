@@ -22,12 +22,12 @@ jobs:
           cd Social-Media-Event-Organizer
           call build.bat
 
-      - name: Package runnable JAR
+      - name: Package runnable JAR and Windows EXE
         shell: pwsh
         run: |
           cd Social-Media-Event-Organizer
 
-          # Find the class containing public static void main
+          # 1. Auto-detect main class
           $mainFile = Get-ChildItem -Path src -Recurse -Filter *.java |
             Select-String -Pattern "public\s+static\s+void\s+main\s*\(" |
             Select-Object -First 1 -ExpandProperty Path
@@ -40,14 +40,28 @@ jobs:
           $mainClass = $relative -replace '\\', '.'
           Write-Host "Detected main class: $mainClass"
 
-          # Create runnable JAR: c = create, f = filename, e = entry point
-          jar cfe SocialMediaEventOrganizer.jar $mainClass -C out .
-
+          # 2. Put the JAR inside a staging folder for jpackage
+          New-Item -ItemType Directory -Force -Path dist-input | Out-Null
+          jar cfe dist-input\SocialMediaEventOrganizer.jar $mainClass -C out .
           if ($LASTEXITCODE -ne 0) { throw "jar command failed" }
-          dir SocialMediaEventOrganizer.jar
 
-      - name: Upload JAR artifact
+          # 3. Bundle JAR + JRE into a portable Windows EXE app image
+          jpackage `
+            --type app-image `
+            --name SocialMediaEventOrganizer `
+            --input dist-input `
+            --main-jar SocialMediaEventOrganizer.jar `
+            --main-class $mainClass `
+            --dest dist-exe
+
+          if ($LASTEXITCODE -ne 0) { throw "jpackage failed" }
+
+          # 4. Zip the portable folder for easy download
+          Compress-Archive -Path dist-exe\SocialMediaEventOrganizer -DestinationPath SocialMediaEventOrganizer-win.zip -Force
+          dir SocialMediaEventOrganizer-win.zip
+
+      - name: Upload Windows EXE artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SocialMediaEventOrganizer-jar
-          path: Social-Media-Event-Organizer/SocialMediaEventOrganizer.jar
+          name: SocialMediaEventOrganizer-win-exe
+          path: Social-Media-Event-Organizer/SocialMediaEventOrganizer-win.zip
