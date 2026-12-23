@@ -8,22 +8,12 @@ jobs:
      
     steps:
 
-    - name: Set up Rust toolchain & cache
-      uses: actions-rust-lang/setup-rust-toolchain@v2
-      with:
-          toolchain: stable
-          
-
     
     
     - name: test 
       run: |
              
-             cargo --version 
-             rustc --version 
-             cargo new mapp
-             cd mapp
-             cargo build --release 
-             ls target 
-             ls target/release/*
-             
+             git clone --depth 1 --recursive https://github.com/Madhvansh/Social-Media-Event-Organizer.git
+             cd Social-Media-Event-Organizer
+             .\build.bat
+
