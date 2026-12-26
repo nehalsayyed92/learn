@@ -1,4 +1,4 @@
-name: blender-gui-rotating-cube-record
+name: flightgear-gui-auto-fly-record
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Install minimal GUI & recorder
@@ -14,7 +14,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb openbox xterm ffmpeg
 
-      - name: Record Blender install, 3D rotating cube GUI, and upload
+      - name: Record FlightGear install, automatic flight, and upload
         shell: bash
         run: |
           mkdir -p output
@@ -30,122 +30,98 @@ jobs:
           OB_PID=$!
           sleep 1
 
-          # 3. Create the Blender Python script to build & animate a 3D rotating cube
-          cat << 'PYEOF' > /tmp/make_rotating_cube.py
-          import bpy
-          import math
+          # 3. Create a small Nasal script to cycle camera views & keep flight active automatically
+          cat << 'NAS' > /tmp/auto_fly.nas
+          var view_idx = 1;
+          var cycle_view = func {
+              # Switch between Helicopter (1), Chase (2), and Cockpit (0) views
+              if (view_idx == 1) {
+                  view_idx = 2;
+              } else if (view_idx == 2) {
+                  view_idx = 0;
+              } else {
+                  view_idx = 1;
+              }
+              setprop("/sim/current-view/view-number", view_idx);
+              settimer(cycle_view, 8.0);
+          };
 
-          # Hide the splash screen so it never covers the 3D viewport
-          bpy.context.preferences.view.show_splash = False
-
-          # Clear existing objects safely without wiping the UI layout
-          bpy.ops.object.select_all(action='SELECT')
-          bpy.ops.object.delete(use_global=False)
-
-          # Add a 3D cube at the origin
-          bpy.ops.mesh.primitive_cube_add(size=2.5, location=(0, 0, 0))
-          cube = bpy.context.active_object
-          cube.name = "RotatingCube"
-
-          # Create and assign a bright cyan-blue material so it stands out in the viewport
-          mat = bpy.data.materials.new(name="CubeMaterial")
-          mat.use_nodes = True
-          bsdf = mat.node_tree.nodes.get("Principled BSDF")
-          if bsdf:
-              bsdf.inputs["Base Color"].default_value = (0.1, 0.65, 1.0, 1.0)
-              bsdf.inputs["Roughness"].default_value = 0.25
-          cube.data.materials.append(mat)
-
-          # Add lighting
-          bpy.ops.object.light_add(type='SUN', location=(4, -4, 6))
-          bpy.context.active_object.data.energy = 3.0
-
-          # Add camera aimed at the cube
-          bpy.ops.object.camera_add(
-              location=(5.5, -5.5, 4.0),
-              rotation=(math.radians(60), 0, math.radians(45))
-          )
-          bpy.context.scene.camera = bpy.context.active_object
-
-          # Keyframe 360-degree rotation on Z and X axes over frames 1 to 120
-          scene = bpy.context.scene
-          scene.frame_start = 1
-          scene.frame_end = 120
-          scene.render.fps = 24
-
-          cube.rotation_euler = (0, 0, 0)
-          cube.keyframe_insert(data_path="rotation_euler", frame=1)
-
-          cube.rotation_euler = (math.radians(360), 0, math.radians(360))
-          cube.keyframe_insert(data_path="rotation_euler", frame=120)
-
-          # Switch 3D Viewport to Solid shading with Material color
-          for area in bpy.context.screen.areas:
-              if area.type == 'VIEW_3D':
-                  for space in area.spaces:
-                      if space.type == 'VIEW_3D':
-                          space.shading.type = 'SOLID'
-                          space.shading.color_type = 'MATERIAL'
-
-          # Save .blend file so it's included in artifacts
-          bpy.ops.wm.save_as_mainfile(filepath="/tmp/rotating_cube.blend")
-
-          # Start animation playback AFTER the GUI finishes loading
-          def start_playback():
-              bpy.ops.screen.animation_play()
-              return None
-
-          bpy.app.timers.register(start_playback, first_interval=2.0)
-          PYEOF
+          # Enable autopilot heading/altitude hold for smooth automatic flight
+          settimer(func {
+              setprop("/autopilot/locks/altitude", "altitude-hold");
+              setprop("/autopilot/locks/heading", "wing-leveler");
+              setprop("/controls/engines/engine/throttle", 0.75);
+              cycle_view();
+          }, 12.0);
+          NAS
 
           # 4. Create the visible demo script run inside xterm
-          cat << 'EOF' > /tmp/blender_demo.sh
+          cat << 'EOF' > /tmp/flightgear_demo.sh
           #!/usr/bin/env bash
           set -e
           clear
 
           echo "=============================================="
-          echo "  STEP 1: Installing Blender & Software OpenGL"
+          echo "  STEP 1: Installing FlightGear & Software GL"
           echo "=============================================="
-          sudo apt-get install -y --no-install-recommends blender libgl1-mesa-dri libglu1-mesa
-          blender --version | head -n 3
+          sudo apt-get install -y --no-install-recommends flightgear libgl1-mesa-dri libglu1-mesa
+          fgfs --version | head -n 3
           echo "Install complete!"
           sleep 2
 
           echo ""
           echo "=============================================="
-          echo "  STEP 2: Launching Blender GUI with 3D Cube"
+          echo "  STEP 2: Launching FlightGear (Auto Flight)"
           echo "=============================================="
-          # Use Mesa software OpenGL and --no-splash so the cube is immediately visible
-          LIBGL_ALWAYS_SOFTWARE=1 blender --no-splash --python /tmp/make_rotating_cube.py > /tmp/blender.log 2>&1 &
+          # Launch directly in-air at KSFO with autopilot, software OpenGL, and camera cycling
+          LIBGL_ALWAYS_SOFTWARE=1 fgfs \
+            --disable-launcher \
+            --disable-sound \
+            --geometry=1280x720 \
+            --airport=KSFO \
+            --aircraft=c172p \
+            --in-air \
+            --altitude=1500 \
+            --vc=95 \
+            --timeofday=noon \
+            --prop:/sim/current-view/view-number=1 \
+            --prop:/sim/rendering/multithreading-mode=SingleThreaded \
+            --prop:/sim/rendering/quality-level=0 \
+            --prop:/sim/rendering/shadows/enabled=false \
+            --nasal-gc-threaded=false \
+            --nasal-script=/tmp/auto_fly.nas \
+            > /tmp/flightgear.log 2>&1 &
+          FG_PID=$!
 
-          echo "Recording rotating 3D cube in Blender GUI for 35 seconds..."
-          sleep 35
+          echo "Recording automatic flight for 60 seconds..."
+          sleep 60
 
-          echo "=== DONE ==="
-          touch /tmp/blender_done
+          echo "=== STOPPING FLIGHTGEAR ==="
+          kill "$FG_PID" 2>/dev/null || true
+          sleep 2
+          touch /tmp/fg_done
           EOF
-          chmod +x /tmp/blender_demo.sh
+          chmod +x /tmp/flightgear_demo.sh
 
-          # 5. Start recording BEFORE opening the terminal or installing Blender
+          # 5. Start recording BEFORE opening the terminal or installing FlightGear
           ffmpeg -y -f x11grab -video_size 1280x720 -framerate 24 -i :99.0 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
           REC_PID=$!
           sleep 2
 
-          # 6. Open visible terminal running the install + Blender GUI launch
-          xterm -title "Blender GUI - 3D Rotating Cube" \
+          # 6. Open visible terminal running the install + FlightGear launch
+          xterm -title "FlightGear - Automatic Flight Recording" \
                 -geometry 125x35+40+40 -bg "#1e1e1e" -fg "#d4d4d4" \
-                -e bash /tmp/blender_demo.sh > output/xterm.log 2>&1 &
+                -e bash /tmp/flightgear_demo.sh > output/xterm.log 2>&1 &
 
-          # 7. Wait for completion (up to 10 minutes)
-          for i in $(seq 1 600); do
-            if [ -f /tmp/blender_done ]; then
+          # 7. Wait for completion (up to 15 minutes for apt download + 60s flight)
+          for i in $(seq 1 900); do
+            if [ -f /tmp/fg_done ]; then
               break
             fi
             sleep 1
           done
 
-          # 8. Capture final PNG screenshot of the rotating cube in Blender GUI
+          # 8. Capture final screenshot
           ffmpeg -y -f x11grab -video_size 1280x720 -framerate 1 -i :99.0 -frames:v 1 output/screenshot.png > output/screenshot.log 2>&1
 
           # 9. Stop ffmpeg cleanly so MP4 header finalizes properly
@@ -153,9 +129,8 @@ jobs:
           wait "$REC_PID" || true
           kill "$OB_PID" "$XVFB_PID" 2>/dev/null || true
 
-          # Copy .blend file and Blender log into output/
-          [ -f /tmp/rotating_cube.blend ] && cp /tmp/rotating_cube.blend output/
-          [ -f /tmp/blender.log ] && cp /tmp/blender.log output/
+          # Copy FlightGear log into output/
+          [ -f /tmp/flightgear.log ] && cp /tmp/flightgear.log output/
 
           # 10. Verify outputs exist and are non-empty
           if [ ! -f output/capture.mp4 ] || [ ! -s output/capture.mp4 ]; then
@@ -169,9 +144,9 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Blender GUI video, screenshot, .blend file, and logs
+      - name: Upload FlightGear video, screenshot, and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: blender-gui-rotating-cube
+          name: flightgear-gui-auto-flight
           path: output/
