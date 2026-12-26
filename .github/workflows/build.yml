@@ -4,26 +4,18 @@ on: workflow_dispatch
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
 
     steps:
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
+      
       - name: Clone and build
-        shell: cmd
-        env:
-          JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8
+        
+        
         run: |
-          git clone --depth 1 --recursive https://github.com/BullyWiiPlaza/Mario-Kart-8-Trainer.git
-          cd Mario-Kart-8-Trainer
-          call mvn package
+          git clone --depth 1 --recursive https://github.com/dmlc/xgboost.git
+          cd xgboost
+          cmake -B build -G Ninja
+          cd build          
+          ninja 
 
-      - name: Upload built JAR
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mario-Kart-8-Trainer-jar
-          path: Mario-Kart-8-Trainer/target/*.jar
+      
