@@ -1,4 +1,4 @@
-name: android-studio-gui-compile-apk
+name: blender-gui-rotating-cube-record
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
 
     steps:
       - name: Install minimal GUI & recorder
@@ -14,7 +14,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb openbox xterm ffmpeg
 
-      - name: Record Android Studio install, GUI launch, and APK compile
+      - name: Record Blender install, 3D rotating cube GUI, and upload
         shell: bash
         run: |
           mkdir -p output
@@ -30,182 +30,144 @@ jobs:
           OB_PID=$!
           sleep 1
 
-          # 3. Create the script that runs everything visibly inside the GUI terminal
-          cat << 'EOF' > /tmp/android_full_demo.sh
+          # 3. Create the Blender Python script to build & animate a 3D rotating cube
+          cat << 'PYEOF' > /tmp/make_rotating_cube.py
+          import bpy
+          import math
+
+          # Reset to a clean scene
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+
+          # Add a 3D cube at the origin
+          bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0, 0, 0))
+          cube = bpy.context.active_object
+          cube.name = "RotatingCube"
+
+          # Create and assign a bright cyan-blue material so it stands out in the viewport
+          mat = bpy.data.materials.new(name="CubeMaterial")
+          mat.use_nodes = True
+          bsdf = mat.node_tree.nodes.get("Principled BSDF")
+          if bsdf:
+              bsdf.inputs["Base Color"].default_value = (0.1, 0.65, 1.0, 1.0)
+              bsdf.inputs["Roughness"].default_value = 0.25
+          cube.data.materials.append(mat)
+
+          # Add lighting
+          bpy.ops.object.light_add(type='SUN', location=(4, -4, 6))
+          sun = bpy.context.active_object
+          sun.data.energy = 3.0
+
+          # Add camera aimed at the cube
+          bpy.ops.object.camera_add(location=(5.5, -5.5, 4.0), rotation=(math.radians(60), 0, math.radians(45)))
+          bpy.context.scene.camera = bpy.context.active_object
+
+          # Keyframe 360-degree rotation on Z and X axes over frames 1 to 120
+          scene = bpy.context.scene
+          scene.frame_start = 1
+          scene.frame_end = 120
+          scene.render.fps = 24
+
+          cube.rotation_euler = (0, 0, 0)
+          cube.keyframe_insert(data_path="rotation_euler", frame=1)
+
+          cube.rotation_euler = (math.radians(360), 0, math.radians(360))
+          cube.keyframe_insert(data_path="rotation_euler", frame=120)
+
+          # Make rotation linear (smooth continuous spin)
+          if cube.animation_data and cube.animation_data.action:
+              for fcurve in cube.animation_data.action.fcurves:
+                  for kp in fcurve.keyframe_points:
+                      kp.interpolation = 'LINEAR'
+
+          # Switch 3D Viewport to Material Preview / Solid shading and start live playback
+          for area in bpy.context.screen.areas:
+              if area.type == 'VIEW_3D':
+                  for space in area.spaces:
+                      if space.type == 'VIEW_3D':
+                          space.shading.type = 'SOLID'
+                          space.shading.color_type = 'MATERIAL'
+
+          # Save .blend file so it's included in artifacts if needed
+          bpy.ops.wm.save_as_mainfile(filepath="/tmp/rotating_cube.blend")
+
+          # Start animation playback inside the GUI viewport
+          bpy.ops.screen.animation_play()
+          PYEOF
+
+          # 4. Create the visible demo script run inside xterm
+          cat << 'EOF' > /tmp/blender_demo.sh
           #!/usr/bin/env bash
           set -e
           clear
 
           echo "=============================================="
-          echo "  STEP 1: Installing Android Studio & JDK 17"
+          echo "  STEP 1: Installing Blender & Software OpenGL"
           echo "=============================================="
-          sudo apt-get install -y --no-install-recommends openjdk-17-jdk wget unzip gradle
-          sudo snap install android-studio --classic
+          sudo apt-get install -y --no-install-recommends blender libgl1-mesa-dri libglu1-mesa
+          blender --version | head -n 3
           echo "Install complete!"
           sleep 2
 
           echo ""
           echo "=============================================="
-          echo "  STEP 2: Launching Android Studio GUI"
+          echo "  STEP 2: Launching Blender GUI with 3D Cube"
           echo "=============================================="
-          android-studio > /tmp/android_studio.log 2>&1 &
-          echo "Waiting 25s for Android Studio GUI to load..."
-          sleep 25
+          # Use Mesa software OpenGL so Blender GUI renders without a physical GPU
+          LIBGL_ALWAYS_SOFTWARE=1 blender --python /tmp/make_rotating_cube.py > /tmp/blender.log 2>&1 &
 
-          echo ""
-          echo "=============================================="
-          echo "  STEP 3: Creating Android Project"
-          echo "=============================================="
-          PROJECT_DIR=~/DemoApp
-          mkdir -p "$PROJECT_DIR/app/src/main/java/com/example/demo"
-          cd "$PROJECT_DIR"
+          echo "Recording rotating 3D cube in Blender GUI for 35 seconds..."
+          sleep 35
 
-          cat << 'SETTINGS' > settings.gradle
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "DemoApp"
-          include ':app'
-          SETTINGS
-
-          cat << 'ROOTBUILD' > build.gradle
-          plugins {
-              id 'com.android.application' version '8.2.2' apply false
-          }
-          ROOTBUILD
-
-          cat << 'APPBUILD' > app/build.gradle
-          plugins {
-              id 'com.android.application'
-          }
-          android {
-              namespace 'com.example.demo'
-              compileSdk 34
-              defaultConfig {
-                  applicationId "com.example.demo"
-                  minSdk 24
-                  targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
-              }
-          }
-          APPBUILD
-
-          cat << 'MANIFEST' > app/src/main/AndroidManifest.xml
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:label="DemoApp">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          MANIFEST
-
-          cat << 'ACTIVITY' > app/src/main/java/com/example/demo/MainActivity.java
-          package com.example.demo;
-
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.widget.TextView;
-
-          public class MainActivity extends Activity {
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  TextView tv = new TextView(this);
-                  tv.setText("Hello from GitHub Actions GUI APK Build!");
-                  setContentView(tv);
-              }
-          }
-          ACTIVITY
-
-          echo "Project files created in $PROJECT_DIR"
-          sleep 2
-
-          echo ""
-          echo "=============================================="
-          echo "  STEP 4: Compiling Debug APK with Gradle"
-          echo "=============================================="
-          # Use runner's preinstalled Android SDK if available
-          if [ -n "$ANDROID_HOME" ]; then
-            echo "sdk.dir=$ANDROID_HOME" > local.properties
-          fi
-
-          gradle assembleDebug --no-daemon
-
-          echo ""
-          echo "=============================================="
-          echo "  STEP 5: APK Build Complete!"
-          echo "=============================================="
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk /tmp/app-debug.apk
-          echo "Copied APK to /tmp/app-debug.apk"
-          sleep 5
-
-          touch /tmp/as_apk_done
+          echo "=== DONE ==="
+          touch /tmp/blender_done
           EOF
-          chmod +x /tmp/android_full_demo.sh
+          chmod +x /tmp/blender_demo.sh
 
-          # 4. Start recording BEFORE launching terminal or installing anything
+          # 5. Start recording BEFORE opening the terminal or installing Blender
           ffmpeg -y -f x11grab -video_size 1280x720 -framerate 24 -i :99.0 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
           REC_PID=$!
           sleep 2
 
-          # 5. Open visible terminal running the entire flow
-          xterm -title "Android Studio GUI + Compile APK" \
-                -geometry 125x36+40+40 -bg "#1e1e1e" -fg "#d4d4d4" \
-                -e bash /tmp/android_full_demo.sh > output/xterm.log 2>&1 &
+          # 6. Open visible terminal running the install + Blender GUI launch
+          xterm -title "Blender GUI - 3D Rotating Cube" \
+                -geometry 125x35+40+40 -bg "#1e1e1e" -fg "#d4d4d4" \
+                -e bash /tmp/blender_demo.sh > output/xterm.log 2>&1 &
 
-          # 6. Wait for completion (up to 15 minutes)
-          for i in $(seq 1 900); do
-            if [ -f /tmp/as_apk_done ]; then
+          # 7. Wait for completion (up to 10 minutes)
+          for i in $(seq 1 600); do
+            if [ -f /tmp/blender_done ]; then
               break
             fi
             sleep 1
           done
 
-          # 7. Capture final screenshot
+          # 8. Capture final PNG screenshot of the rotating cube in Blender GUI
           ffmpeg -y -f x11grab -video_size 1280x720 -framerate 1 -i :99.0 -frames:v 1 output/screenshot.png > output/screenshot.log 2>&1
 
-          # 8. Stop ffmpeg cleanly so MP4 header finalizes properly
+          # 9. Stop ffmpeg cleanly so MP4 header finalizes properly
           kill -INT "$REC_PID" 2>/dev/null || true
           wait "$REC_PID" || true
           kill "$OB_PID" "$XVFB_PID" 2>/dev/null || true
 
-          # Copy artifacts & logs
-          [ -f /tmp/app-debug.apk ] && cp /tmp/app-debug.apk output/
-          [ -f /tmp/android_studio.log ] && cp /tmp/android_studio.log output/
+          # Copy .blend file and Blender log into output/
+          [ -f /tmp/rotating_cube.blend ] && cp /tmp/rotating_cube.blend output/
+          [ -f /tmp/blender.log ] && cp /tmp/blender.log output/
 
-          # 9. Verify outputs
+          # 10. Verify outputs exist and are non-empty
           if [ ! -f output/capture.mp4 ] || [ ! -s output/capture.mp4 ]; then
             echo "--- VIDEO LOG ---"
             cat output/video.log
             exit 1
           fi
-          if [ ! -f output/app-debug.apk ] || [ ! -s output/app-debug.apk ]; then
-            echo "APK build failed or file missing."
+          if [ ! -f output/screenshot.png ] || [ ! -s output/screenshot.png ]; then
+            echo "--- SCREENSHOT LOG ---"
+            cat output/screenshot.log
             exit 1
           fi
 
-      - name: Upload video, screenshot, APK, and logs
+      - name: Upload Blender GUI video, screenshot, .blend file, and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-studio-gui-and-apk
+          name: blender-gui-rotating-cube
           path: output/
