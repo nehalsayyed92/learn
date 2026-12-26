@@ -1,4 +1,4 @@
-name: learn-linux
+name: linux-gui-compile-record
 
 on:
   workflow_dispatch:
@@ -8,39 +8,81 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Install tools
+      - name: Install GUI, build, and recording tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xterm ffmpeg fastfetch
+          sudo apt-get install -y xvfb openbox xterm ffmpeg g++ fastfetch
 
-      - name: Launch GUI, capture screenshot & video
+      - name: Launch full Linux GUI, compile project, and record start to finish
         shell: bash
         run: |
-          mkdir -p output
+          mkdir -p output project
 
-          # Start virtual X11 display at 1280x720 (24-bit color)
+          # 1. Start virtual X11 display at 1280x720 (24-bit color)
           export DISPLAY=:99
           Xvfb :99 -screen 0 1280x720x24 > output/xvfb.log 2>&1 &
           XVFB_PID=$!
           sleep 2
 
-          # Start 10-second screen recording in background (-t 10 is an output option)
-          ffmpeg -y -f x11grab -video_size 1280x720 -framerate 30 -i :99.0 -t 10 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
+          # 2. Start Openbox window manager (gives title bars, borders, focus)
+          openbox > output/openbox.log 2>&1 &
+          OB_PID=$!
+          sleep 1
+
+          # 3. Start recording BEFORE launching any GUI apps (-t 30 is an output option)
+          ffmpeg -y -f x11grab -video_size 1280x720 -framerate 30 -i :99.0 -t 30 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
           REC_PID=$!
           sleep 2
 
-          # Launch a visible terminal window running fastfetch
-          xterm -geometry 120x35+40+40 -hold -e fastfetch > output/xterm.log 2>&1 &
-          sleep 3
+          # 4. Create an example C++ project
+          cat << 'EOF' > project/main.cpp
+          #include <iostream>
+          #include <vector>
 
-          # Capture a single PNG screenshot (-frames:v 1 is an output option)
+          int main() {
+              std::cout << "=== Linux GUI Build Demo ===" << std::endl;
+              std::vector<int> nums = {1, 2, 3, 4, 5};
+              int sum = 0;
+              for (int n : nums) {
+                  sum += n;
+                  std::cout << "Added " << n << " -> running sum: " << sum << std::endl;
+              }
+              std::cout << "Build & run succeeded! Final sum = " << sum << std::endl;
+              return 0;
+          }
+          EOF
+
+          # 5. Create a script that compiles and runs inside the visible GUI terminal
+          cat << 'EOF' > project/run.sh
+          #!/usr/bin/env bash
+          set -e
+          clear
+          fastfetch
+          sleep 2
+          echo ""
+          echo ">>> Compiling project/main.cpp with g++..."
+          g++ -std=c++17 -O2 -Wall project/main.cpp -o project/app
+          echo ">>> Compilation complete! Running ./project/app:"
+          echo ""
+          ./project/app
+          echo ""
+          echo ">>> Done. Keeping window open for recording..."
+          sleep 20
+          EOF
+          chmod +x project/run.sh
+
+          # 6. Open a visible terminal window and run the build script
+          xterm -title "Linux GUI - Compile & Run" -geometry 125x35+40+40 -bg "#1e1e1e" -fg "#d4d4d4" -e bash project/run.sh > output/xterm.log 2>&1 &
+          sleep 8
+
+          # 7. Capture a PNG screenshot while the compiled output is visible
           ffmpeg -y -f x11grab -video_size 1280x720 -framerate 1 -i :99.0 -frames:v 1 output/screenshot.png > output/screenshot.log 2>&1
 
-          # Wait for the 10-second recording to finish, then stop Xvfb
+          # 8. Wait for the full 30-second recording to finish, then clean up background processes
           wait "$REC_PID" || true
-          kill "$XVFB_PID" 2>/dev/null || true
+          kill "$OB_PID" "$XVFB_PID" 2>/dev/null || true
 
-          # Verify both outputs exist
+          # 9. Verify both outputs exist
           if [ ! -f output/capture.mp4 ]; then
             echo "--- VIDEO LOG ---"
             cat output/video.log
@@ -52,9 +94,9 @@ jobs:
             exit 1
           fi
 
-      - name: Upload image and video artifacts
+      - name: Upload video, screenshot, and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: linux-gui-captures
+          name: linux-gui-compile-capture
           path: output/
