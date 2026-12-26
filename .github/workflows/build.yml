@@ -12,10 +12,9 @@ jobs:
         
         
         run: |
-          git clone --depth 1 --recursive https://github.com/dmlc/xgboost.git
-          cd xgboost
-          cmake -B build -G Ninja
-          cd build          
-          ninja 
+          git clone --depth 1 --recursive https://github.com/0xShug0/audio.cpp.git
+          cd audio 
+          cmake -B build -G Ninja          
+          ninja -C build 
 
       
