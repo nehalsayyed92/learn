@@ -13,18 +13,18 @@ jobs:
 
       - name: Launch GUI, capture screenshot & video
         run: |
-          mkdir output
+          New-Item -ItemType Directory -Force -Path output | Out-Null
 
-          # 1. Start screen recording (captures 10 seconds at 30fps)
-          $ffmpeg = Start-Process ffmpeg -ArgumentList "-y -f gdigrab -framerate 30 -t 10 -i desktop -pix_fmt yuv420p output\capture.mp4" -PassThru -NoNewWindow
+          # 1. Start screen recording (redirect stderr so PowerShell doesn't treat FFmpeg logs as errors)
+          $ffmpeg = Start-Process ffmpeg -ArgumentList "-y -f gdigrab -framerate 30 -t 10 -i desktop -pix_fmt yuv420p output\capture.mp4" -RedirectStandardError "output\ffmpeg.log" -PassThru -NoNewWindow
           Start-Sleep -Seconds 2
 
           # 2. Launch a visible GUI window running fastfetch
           Start-Process cmd -ArgumentList "/k fastfetch"
           Start-Sleep -Seconds 3
 
-          # 3. Capture a single PNG screenshot of the desktop
-          ffmpeg -y -f gdigrab -framerate 1 -vframes 1 -i desktop output\screenshot.png
+          # 3. Capture a single PNG screenshot (suppress stderr with 2>$null)
+          ffmpeg -y -f gdigrab -framerate 1 -vframes 1 -i desktop output\screenshot.png 2>$null
 
           # 4. Wait for the 10-second video recording to finish cleanly
           $ffmpeg.WaitForExit()
@@ -33,4 +33,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-gui-captures
-          path: output/
+          path: |
+            output\capture.mp4
+            output\screenshot.png
+
