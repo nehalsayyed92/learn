@@ -1,4 +1,4 @@
-name: linux-gui-compile-record
+name: android-studio-gui-compile-apk
 
 on:
   workflow_dispatch:
@@ -6,17 +6,18 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: Install GUI, build, and recording tools
+      - name: Install minimal GUI & recorder
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox xterm ffmpeg g++ fastfetch
+          sudo apt-get install -y xvfb openbox xterm ffmpeg
 
-      - name: Launch full Linux GUI, compile project, and record start to finish
+      - name: Record Android Studio install, GUI launch, and APK compile
         shell: bash
         run: |
-          mkdir -p output project
+          mkdir -p output
 
           # 1. Start virtual X11 display at 1280x720 (24-bit color)
           export DISPLAY=:99
@@ -24,79 +25,187 @@ jobs:
           XVFB_PID=$!
           sleep 2
 
-          # 2. Start Openbox window manager (gives title bars, borders, focus)
+          # 2. Start Openbox window manager
           openbox > output/openbox.log 2>&1 &
           OB_PID=$!
           sleep 1
 
-          # 3. Start recording BEFORE launching any GUI apps (-t 30 is an output option)
-          ffmpeg -y -f x11grab -video_size 1280x720 -framerate 30 -i :99.0 -t 30 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
-          REC_PID=$!
-          sleep 2
-
-          # 4. Create an example C++ project
-          cat << 'EOF' > project/main.cpp
-          #include <iostream>
-          #include <vector>
-
-          int main() {
-              std::cout << "=== Linux GUI Build Demo ===" << std::endl;
-              std::vector<int> nums = {1, 2, 3, 4, 5};
-              int sum = 0;
-              for (int n : nums) {
-                  sum += n;
-                  std::cout << "Added " << n << " -> running sum: " << sum << std::endl;
-              }
-              std::cout << "Build & run succeeded! Final sum = " << sum << std::endl;
-              return 0;
-          }
-          EOF
-
-          # 5. Create a script that compiles and runs inside the visible GUI terminal
-          cat << 'EOF' > project/run.sh
+          # 3. Create the script that runs everything visibly inside the GUI terminal
+          cat << 'EOF' > /tmp/android_full_demo.sh
           #!/usr/bin/env bash
           set -e
           clear
-          fastfetch
+
+          echo "=============================================="
+          echo "  STEP 1: Installing Android Studio & JDK 17"
+          echo "=============================================="
+          sudo apt-get install -y --no-install-recommends openjdk-17-jdk wget unzip gradle
+          sudo snap install android-studio --classic
+          echo "Install complete!"
           sleep 2
+
           echo ""
-          echo ">>> Compiling project/main.cpp with g++..."
-          g++ -std=c++17 -O2 -Wall project/main.cpp -o project/app
-          echo ">>> Compilation complete! Running ./project/app:"
+          echo "=============================================="
+          echo "  STEP 2: Launching Android Studio GUI"
+          echo "=============================================="
+          android-studio > /tmp/android_studio.log 2>&1 &
+          echo "Waiting 25s for Android Studio GUI to load..."
+          sleep 25
+
           echo ""
-          ./project/app
+          echo "=============================================="
+          echo "  STEP 3: Creating Android Project"
+          echo "=============================================="
+          PROJECT_DIR=~/DemoApp
+          mkdir -p "$PROJECT_DIR/app/src/main/java/com/example/demo"
+          cd "$PROJECT_DIR"
+
+          cat << 'SETTINGS' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "DemoApp"
+          include ':app'
+          SETTINGS
+
+          cat << 'ROOTBUILD' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+          }
+          ROOTBUILD
+
+          cat << 'APPBUILD' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.example.demo'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.example.demo"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+          }
+          APPBUILD
+
+          cat << 'MANIFEST' > app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="DemoApp">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          MANIFEST
+
+          cat << 'ACTIVITY' > app/src/main/java/com/example/demo/MainActivity.java
+          package com.example.demo;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.widget.TextView;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  TextView tv = new TextView(this);
+                  tv.setText("Hello from GitHub Actions GUI APK Build!");
+                  setContentView(tv);
+              }
+          }
+          ACTIVITY
+
+          echo "Project files created in $PROJECT_DIR"
+          sleep 2
+
           echo ""
-          echo ">>> Done. Keeping window open for recording..."
-          sleep 20
+          echo "=============================================="
+          echo "  STEP 4: Compiling Debug APK with Gradle"
+          echo "=============================================="
+          # Use runner's preinstalled Android SDK if available
+          if [ -n "$ANDROID_HOME" ]; then
+            echo "sdk.dir=$ANDROID_HOME" > local.properties
+          fi
+
+          gradle assembleDebug --no-daemon
+
+          echo ""
+          echo "=============================================="
+          echo "  STEP 5: APK Build Complete!"
+          echo "=============================================="
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/app-debug.apk
+          echo "Copied APK to /tmp/app-debug.apk"
+          sleep 5
+
+          touch /tmp/as_apk_done
           EOF
-          chmod +x project/run.sh
+          chmod +x /tmp/android_full_demo.sh
 
-          # 6. Open a visible terminal window and run the build script
-          xterm -title "Linux GUI - Compile & Run" -geometry 125x35+40+40 -bg "#1e1e1e" -fg "#d4d4d4" -e bash project/run.sh > output/xterm.log 2>&1 &
-          sleep 8
+          # 4. Start recording BEFORE launching terminal or installing anything
+          ffmpeg -y -f x11grab -video_size 1280x720 -framerate 24 -i :99.0 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
+          REC_PID=$!
+          sleep 2
 
-          # 7. Capture a PNG screenshot while the compiled output is visible
+          # 5. Open visible terminal running the entire flow
+          xterm -title "Android Studio GUI + Compile APK" \
+                -geometry 125x36+40+40 -bg "#1e1e1e" -fg "#d4d4d4" \
+                -e bash /tmp/android_full_demo.sh > output/xterm.log 2>&1 &
+
+          # 6. Wait for completion (up to 15 minutes)
+          for i in $(seq 1 900); do
+            if [ -f /tmp/as_apk_done ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          # 7. Capture final screenshot
           ffmpeg -y -f x11grab -video_size 1280x720 -framerate 1 -i :99.0 -frames:v 1 output/screenshot.png > output/screenshot.log 2>&1
 
-          # 8. Wait for the full 30-second recording to finish, then clean up background processes
+          # 8. Stop ffmpeg cleanly so MP4 header finalizes properly
+          kill -INT "$REC_PID" 2>/dev/null || true
           wait "$REC_PID" || true
           kill "$OB_PID" "$XVFB_PID" 2>/dev/null || true
 
-          # 9. Verify both outputs exist
-          if [ ! -f output/capture.mp4 ]; then
+          # Copy artifacts & logs
+          [ -f /tmp/app-debug.apk ] && cp /tmp/app-debug.apk output/
+          [ -f /tmp/android_studio.log ] && cp /tmp/android_studio.log output/
+
+          # 9. Verify outputs
+          if [ ! -f output/capture.mp4 ] || [ ! -s output/capture.mp4 ]; then
             echo "--- VIDEO LOG ---"
             cat output/video.log
             exit 1
           fi
-          if [ ! -f output/screenshot.png ]; then
-            echo "--- SCREENSHOT LOG ---"
-            cat output/screenshot.log
+          if [ ! -f output/app-debug.apk ] || [ ! -s output/app-debug.apk ]; then
+            echo "APK build failed or file missing."
             exit 1
           fi
 
-      - name: Upload video, screenshot, and logs
+      - name: Upload video, screenshot, APK, and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: linux-gui-compile-capture
+          name: android-studio-gui-and-apk
           path: output/
