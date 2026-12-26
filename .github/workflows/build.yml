@@ -18,21 +18,21 @@ jobs:
         run: |
           if not exist output mkdir output
 
-          REM Start 10-second screen recording in background
-          start /b "" ffmpeg -y -f gdigrab -framerate 30 -t 10 -i desktop -pix_fmt yuv420p output\capture.mp4 > output\video.log 2>&1
+          REM Start 10-second screen recording in background (-t 10 is an output option)
+          start /b "" ffmpeg -y -f gdigrab -framerate 30 -i desktop -t 10 -pix_fmt yuv420p output\capture.mp4 > output\video.log 2>&1
           ping -n 3 127.0.0.1 >nul
 
           REM Launch a visible GUI window running fastfetch
           start "" cmd /k fastfetch
           ping -n 4 127.0.0.1 >nul
 
-          REM Capture a single PNG screenshot (separate log to avoid file lock)
-          ffmpeg -y -f gdigrab -framerate 1 -frames:v 1 -i desktop output\screenshot.png > output\screenshot.log 2>&1
+          REM Capture a single PNG screenshot (-frames:v 1 is an output option)
+          ffmpeg -y -f gdigrab -framerate 1 -i desktop -frames:v 1 output\screenshot.png > output\screenshot.log 2>&1
 
           REM Wait for 10-second recording to finish
           ping -n 7 127.0.0.1 >nul
 
-          REM Verify both outputs exist and are non-empty
+          REM Verify both outputs exist
           if not exist output\capture.mp4 (
             echo --- VIDEO LOG ---
             type output\video.log
