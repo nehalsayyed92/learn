@@ -7,7 +7,30 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Install and run fastfetch
+      - name: Install tools
         run: |
-          choco install fastfetch -y
-          fastfetch
+          choco install fastfetch ffmpeg -y
+
+      - name: Launch GUI, capture screenshot & video
+        run: |
+          mkdir output
+
+          # 1. Start screen recording (captures 10 seconds at 30fps)
+          $ffmpeg = Start-Process ffmpeg -ArgumentList "-y -f gdigrab -framerate 30 -t 10 -i desktop -pix_fmt yuv420p output\capture.mp4" -PassThru -NoNewWindow
+          Start-Sleep -Seconds 2
+
+          # 2. Launch a visible GUI window running fastfetch
+          Start-Process cmd -ArgumentList "/k fastfetch"
+          Start-Sleep -Seconds 3
+
+          # 3. Capture a single PNG screenshot of the desktop
+          ffmpeg -y -f gdigrab -framerate 1 -vframes 1 -i desktop output\screenshot.png
+
+          # 4. Wait for the 10-second video recording to finish cleanly
+          $ffmpeg.WaitForExit()
+
+      - name: Upload image and video artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-gui-captures
+          path: output/
