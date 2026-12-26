@@ -1,45 +1,47 @@
-name: learn-mac
+name: learn-linux
 
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Install tools
         run: |
-          brew install fastfetch ffmpeg
+          sudo apt-get update
+          sudo apt-get install -y xvfb xterm ffmpeg fastfetch
 
       - name: Launch GUI, capture screenshot & video
         shell: bash
         run: |
           mkdir -p output
 
-          # Log available avfoundation screen devices for debugging
-          ffmpeg -f avfoundation -list_devices true -i "" > output/devices.log 2>&1 || true
+          # Start virtual X11 display at 1280x720 (24-bit color)
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x720x24 > output/xvfb.log 2>&1 &
+          XVFB_PID=$!
+          sleep 2
 
           # Start 10-second screen recording in background (-t 10 is an output option)
-          ffmpeg -y -f avfoundation -framerate 30 -i "1:none" -t 10 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
+          ffmpeg -y -f x11grab -video_size 1280x720 -framerate 30 -i :99.0 -t 10 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
           REC_PID=$!
           sleep 2
 
-          # Open a visible Terminal window running fastfetch
-          osascript -e 'tell application "Terminal" to activate' \
-                    -e 'tell application "Terminal" to do script "fastfetch"'
+          # Launch a visible terminal window running fastfetch
+          xterm -geometry 120x35+40+40 -hold -e fastfetch > output/xterm.log 2>&1 &
           sleep 3
 
-          # Capture a single PNG screenshot using macOS built-in screencapture
-          screencapture -x output/screenshot.png > output/screenshot.log 2>&1
+          # Capture a single PNG screenshot (-frames:v 1 is an output option)
+          ffmpeg -y -f x11grab -video_size 1280x720 -framerate 1 -i :99.0 -frames:v 1 output/screenshot.png > output/screenshot.log 2>&1
 
-          # Wait for the 10-second recording to finish
+          # Wait for the 10-second recording to finish, then stop Xvfb
           wait "$REC_PID" || true
+          kill "$XVFB_PID" 2>/dev/null || true
 
           # Verify both outputs exist
           if [ ! -f output/capture.mp4 ]; then
-            echo "--- DEVICES LOG ---"
-            cat output/devices.log
             echo "--- VIDEO LOG ---"
             cat output/video.log
             exit 1
@@ -54,5 +56,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-gui-captures
+          name: linux-gui-captures
           path: output/
