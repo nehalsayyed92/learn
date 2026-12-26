@@ -35,11 +35,15 @@ jobs:
           import bpy
           import math
 
-          # Reset to a clean scene
-          bpy.ops.wm.read_factory_settings(use_empty=True)
+          # Hide the splash screen so it never covers the 3D viewport
+          bpy.context.preferences.view.show_splash = False
+
+          # Clear existing objects safely without wiping the UI layout
+          bpy.ops.object.select_all(action='SELECT')
+          bpy.ops.object.delete(use_global=False)
 
           # Add a 3D cube at the origin
-          bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0, 0, 0))
+          bpy.ops.mesh.primitive_cube_add(size=2.5, location=(0, 0, 0))
           cube = bpy.context.active_object
           cube.name = "RotatingCube"
 
@@ -54,11 +58,13 @@ jobs:
 
           # Add lighting
           bpy.ops.object.light_add(type='SUN', location=(4, -4, 6))
-          sun = bpy.context.active_object
-          sun.data.energy = 3.0
+          bpy.context.active_object.data.energy = 3.0
 
           # Add camera aimed at the cube
-          bpy.ops.object.camera_add(location=(5.5, -5.5, 4.0), rotation=(math.radians(60), 0, math.radians(45)))
+          bpy.ops.object.camera_add(
+              location=(5.5, -5.5, 4.0),
+              rotation=(math.radians(60), 0, math.radians(45))
+          )
           bpy.context.scene.camera = bpy.context.active_object
 
           # Keyframe 360-degree rotation on Z and X axes over frames 1 to 120
@@ -73,13 +79,7 @@ jobs:
           cube.rotation_euler = (math.radians(360), 0, math.radians(360))
           cube.keyframe_insert(data_path="rotation_euler", frame=120)
 
-          # Make rotation linear (smooth continuous spin)
-          if cube.animation_data and cube.animation_data.action:
-              for fcurve in cube.animation_data.action.fcurves:
-                  for kp in fcurve.keyframe_points:
-                      kp.interpolation = 'LINEAR'
-
-          # Switch 3D Viewport to Material Preview / Solid shading and start live playback
+          # Switch 3D Viewport to Solid shading with Material color
           for area in bpy.context.screen.areas:
               if area.type == 'VIEW_3D':
                   for space in area.spaces:
@@ -87,11 +87,15 @@ jobs:
                           space.shading.type = 'SOLID'
                           space.shading.color_type = 'MATERIAL'
 
-          # Save .blend file so it's included in artifacts if needed
+          # Save .blend file so it's included in artifacts
           bpy.ops.wm.save_as_mainfile(filepath="/tmp/rotating_cube.blend")
 
-          # Start animation playback inside the GUI viewport
-          bpy.ops.screen.animation_play()
+          # Start animation playback AFTER the GUI finishes loading
+          def start_playback():
+              bpy.ops.screen.animation_play()
+              return None
+
+          bpy.app.timers.register(start_playback, first_interval=2.0)
           PYEOF
 
           # 4. Create the visible demo script run inside xterm
@@ -112,8 +116,8 @@ jobs:
           echo "=============================================="
           echo "  STEP 2: Launching Blender GUI with 3D Cube"
           echo "=============================================="
-          # Use Mesa software OpenGL so Blender GUI renders without a physical GPU
-          LIBGL_ALWAYS_SOFTWARE=1 blender --python /tmp/make_rotating_cube.py > /tmp/blender.log 2>&1 &
+          # Use Mesa software OpenGL and --no-splash so the cube is immediately visible
+          LIBGL_ALWAYS_SOFTWARE=1 blender --no-splash --python /tmp/make_rotating_cube.py > /tmp/blender.log 2>&1 &
 
           echo "Recording rotating 3D cube in Blender GUI for 35 seconds..."
           sleep 35
