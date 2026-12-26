@@ -7,17 +7,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: ada-actions/toolchain@dev
-        with:
-           distrib: fsf # or community
-           target: native
+      
            
       - name: Clone and build
         
         
-        run: |
-           gprbuild --version
-           ada --version 
+        run: | 
            sudo apt update -y && sudo apt install fastfetch -y
            fastfetch 
 
