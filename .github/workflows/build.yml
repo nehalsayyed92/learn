@@ -1,17 +1,53 @@
-name: learn 
+name: Test Muse Glimmer 1.5 30B
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ubuntu-24.04-arm
+  test-llm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: running
+      - name: Check runner resources
         run: |
-            sudo apt update && sudo apt install neofetch 
-            neofetch 
+          free -h
+          df -h
 
+      - name: Install llama.cpp (prebuilt Linux x64)
+        run: |
+          mkdir -p llama
+          cd llama
+          curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest \
+            | grep "browser_download_url.*ubuntu-x64.tar.gz" \
+            | head -n 1 \
+            | cut -d '"' -f 4 \
+            | xargs curl -L -o llama.tar.gz
+          tar -xzf llama.tar.gz --strip-components=1
+          ls -la
 
+      - name: Download quantized GGUF model (IQ2_M)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }} # Optional: needed only if the repo is gated
+        run: |
+          pip install -q huggingface_hub
+          python3 -c '
+          from huggingface_hub import hf_hub_download
+          # Replace repo_id and filename with an exact GGUF quant from Hugging Face
+          hf_hub_download(
+              repo_id="meta-models/Muse-Glimmer-1.5-30B-GGUF",
+              filename="Muse-Glimmer-1.5-30B-IQ2_M.gguf",
+              local_dir="./models"
+          )
+          '
+          ls -lh ./models
 
-            
+      - name: Run CPU inference test
+        run: |
+          ./llama/llama-cli \
+            -m ./models/Muse-Glimmer-1.5-30B-IQ2_M.gguf \
+            -t 4 \
+            -c 2048 \
+            -n 128 \
+            -p "Write a one-sentence summary of what a transformer model does." \
+            --no-display-prompt
