@@ -1,10 +1,19 @@
-name: Test Mistral Nemo 12B (Q4_K_M)
+name: Text-to-Image FLUX.2 Klein 4B (CPU)
 
 on:
   workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Image prompt"
+        required: true
+        default: "A cinematic photorealistic shot of a cybernetic owl perched on a neon-lit branch, sharp details"
+      steps:
+        description: "Inference steps (4 is default for distilled Klein 4B)"
+        required: false
+        default: "4"
 
 jobs:
-  test-llm:
+  generate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -15,36 +24,66 @@ jobs:
           df -h
           nproc
 
-      - name: Install llama.cpp (b13735 Linux x64)
-        run: |
-          mkdir -p llama
-          cd llama
-          curl -fL "https://github.com/ggml-org/llama.cpp/releases/download/b13735/llama-b13735-bin-ubuntu-x64.tar.gz" -o llama.tar.gz
-          tar -xzf llama.tar.gz --strip-components=1
-          chmod +x llama-cli
-          test -x ./llama-cli
-          ls -la
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
 
-      - name: Download Mistral-Nemo-Instruct-2407 (Q4_K_M)
+      - name: Install dependencies
         run: |
-          pip install -q huggingface_hub
-          python3 -c '
-          from huggingface_hub import hf_hub_download
-          hf_hub_download(
-              repo_id="bartowski/Mistral-Nemo-Instruct-2407-GGUF",
-              filename="Mistral-Nemo-Instruct-2407-Q4_K_M.gguf",
-              local_dir="./models"
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install git+https://github.com/huggingface/diffusers.git transformers accelerate safetensors huggingface_hub pillow
+
+      - name: Generate image with FLUX.2 [klein] 4B
+        env:
+          PROMPT: ${{ github.event.inputs.prompt }}
+          STEPS: ${{ github.event.inputs.steps }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          import time
+          import torch
+
+          num_threads = os.cpu_count() or 4
+          torch.set_num_threads(num_threads)
+          torch.set_num_interop_threads(num_threads)
+
+          from diffusers import Flux2KleinPipeline
+
+          prompt = os.environ.get("PROMPT", "A cinematic photorealistic shot of a cybernetic owl perched on a neon-lit branch, sharp details")
+          steps = int(os.environ.get("STEPS", "4"))
+          out_file = "output_flux2_klein.png"
+
+          print(f"Using {num_threads} CPU threads | Steps: {steps}")
+          print(f"Prompt: {prompt}")
+
+          t0 = time.perf_counter()
+          pipe = Flux2KleinPipeline.from_pretrained(
+              "black-forest-labs/FLUX.2-klein-4B",
+              torch_dtype=torch.float32,
           )
-          '
-          ls -lh ./models
+          print(f"Model loaded in {time.perf_counter() - t0:.1f}s")
 
-      - name: Run CPU inference test
-        run: |
-          THREADS=$(nproc)
-          ./llama/llama-cli \
-            -m ./models/Mistral-Nemo-Instruct-2407-Q4_K_M.gguf \
-            -t "$THREADS" \
-            -c 2048 \
-            -n 256 \
-            -p "Write a clear, concise explanation of how transformers work." \
-            --no-display-prompt
+          t1 = time.perf_counter()
+          with torch.inference_mode():
+              image = pipe(
+                  prompt=prompt,
+                  num_inference_steps=steps,
+                  guidance_scale=1.0,
+                  width=512,
+                  height=512,
+              ).images[0]
+
+          print(f"Generated in {time.perf_counter() - t1:.1f}s")
+          image.save(out_file)
+          print(f"Saved {out_file}")
+          EOF
+          ls -lh output_flux2_klein.png
+
+      - name: Upload generated image
+        uses: actions/upload-artifact@v4
+        with:
+          name: flux2-klein-output
+          path: output_flux2_klein.png
