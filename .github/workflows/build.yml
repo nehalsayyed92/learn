@@ -18,12 +18,32 @@ jobs:
         run: |
           mkdir -p llama
           cd llama
-          curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest \
-            | grep "browser_download_url.*ubuntu-x64.tar.gz" \
-            | head -n 1 \
-            | cut -d '"' -f 4 \
-            | xargs curl -L -o llama.tar.gz
-          tar -xzf llama.tar.gz --strip-components=1
+          URL=$(curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest \
+            | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)
+          for a in data.get('assets', []):
+              name = a.get('name', '')
+              if 'bin-ubuntu-x64' in name and (name.endswith('.zip') or name.endswith('.tar.gz')):
+                  print(a['browser_download_url'])
+                  break
+          ")
+          echo "Found URL: $URL"
+          if [ -z "$URL" ]; then
+            echo "No matching prebuilt asset found. Available ubuntu assets:"
+            curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | grep '"name":' | grep -i ubuntu
+            exit 1
+          fi
+          if [[ "$URL" == *.zip ]]; then
+            curl -fL "$URL" -o llama.zip
+            unzip -q llama.zip
+            find . -maxdepth 2 -type f -name "llama-cli" -exec dirname {} \; | xargs -I{} sh -c 'mv "$1"/* . 2>/dev/null || true' _ {}
+          else
+            curl -fL "$URL" -o llama.tar.gz
+            tar -xzf llama.tar.gz --strip-components=1
+          fi
+          chmod +x llama-cli
+          test -x ./llama-cli
           ls -la
 
       - name: Download quantized GGUF model (IQ2_M)
@@ -33,7 +53,7 @@ jobs:
           pip install -q huggingface_hub
           python3 -c '
           from huggingface_hub import hf_hub_download
-          # Replace repo_id and filename with an exact GGUF quant from Hugging Face
+          # Replace repo_id and filename with your exact public GGUF quant on Hugging Face
           hf_hub_download(
               repo_id="meta-models/Muse-Glimmer-1.5-30B-GGUF",
               filename="Muse-Glimmer-1.5-30B-IQ2_M.gguf",
