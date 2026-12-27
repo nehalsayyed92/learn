@@ -1,152 +1,17 @@
-name: flightgear-gui-auto-fly-record
+name: learn 
 
-on:
-  workflow_dispatch:
+on: workflow_dispatch
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
 
     steps:
-      - name: Install minimal GUI & recorder
+      - name: running
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb openbox xterm ffmpeg
+            sudo apt update && sudo apt install fastfetch 
+            fastfetch 
 
-      - name: Record FlightGear install, automatic flight, and upload
-        shell: bash
-        run: |
-          mkdir -p output
 
-          # 1. Start virtual X11 display at 1280x720 (24-bit color)
-          export DISPLAY=:99
-          Xvfb :99 -screen 0 1280x720x24 > output/xvfb.log 2>&1 &
-          XVFB_PID=$!
-          sleep 2
 
-          # 2. Start Openbox window manager
-          openbox > output/openbox.log 2>&1 &
-          OB_PID=$!
-          sleep 1
-
-          # 3. Create a small Nasal script to cycle camera views & keep flight active automatically
-          cat << 'NAS' > /tmp/auto_fly.nas
-          var view_idx = 1;
-          var cycle_view = func {
-              # Switch between Helicopter (1), Chase (2), and Cockpit (0) views
-              if (view_idx == 1) {
-                  view_idx = 2;
-              } else if (view_idx == 2) {
-                  view_idx = 0;
-              } else {
-                  view_idx = 1;
-              }
-              setprop("/sim/current-view/view-number", view_idx);
-              settimer(cycle_view, 8.0);
-          };
-
-          # Enable autopilot heading/altitude hold for smooth automatic flight
-          settimer(func {
-              setprop("/autopilot/locks/altitude", "altitude-hold");
-              setprop("/autopilot/locks/heading", "wing-leveler");
-              setprop("/controls/engines/engine/throttle", 0.75);
-              cycle_view();
-          }, 12.0);
-          NAS
-
-          # 4. Create the visible demo script run inside xterm
-          cat << 'EOF' > /tmp/flightgear_demo.sh
-          #!/usr/bin/env bash
-          set -e
-          clear
-
-          echo "=============================================="
-          echo "  STEP 1: Installing FlightGear & Software GL"
-          echo "=============================================="
-          sudo apt-get install -y --no-install-recommends flightgear libgl1-mesa-dri libglu1-mesa
-          fgfs --version | head -n 3
-          echo "Install complete!"
-          sleep 2
-
-          echo ""
-          echo "=============================================="
-          echo "  STEP 2: Launching FlightGear (Auto Flight)"
-          echo "=============================================="
-          # Launch directly in-air at KSFO with autopilot, software OpenGL, and camera cycling
-          LIBGL_ALWAYS_SOFTWARE=1 fgfs \
-            --disable-launcher \
-            --disable-sound \
-            --geometry=1280x720 \
-            --airport=KSFO \
-            --aircraft=c172p \
-            --in-air \
-            --altitude=1500 \
-            --vc=95 \
-            --timeofday=noon \
-            --prop:/sim/current-view/view-number=1 \
-            --prop:/sim/rendering/multithreading-mode=SingleThreaded \
-            --prop:/sim/rendering/quality-level=0 \
-            --prop:/sim/rendering/shadows/enabled=false \
-            --nasal-gc-threaded=false \
-            --nasal-script=/tmp/auto_fly.nas \
-            > /tmp/flightgear.log 2>&1 &
-          FG_PID=$!
-
-          echo "Recording automatic flight for 60 seconds..."
-          sleep 60
-
-          echo "=== STOPPING FLIGHTGEAR ==="
-          kill "$FG_PID" 2>/dev/null || true
-          sleep 2
-          touch /tmp/fg_done
-          EOF
-          chmod +x /tmp/flightgear_demo.sh
-
-          # 5. Start recording BEFORE opening the terminal or installing FlightGear
-          ffmpeg -y -f x11grab -video_size 1280x720 -framerate 24 -i :99.0 -pix_fmt yuv420p output/capture.mp4 > output/video.log 2>&1 &
-          REC_PID=$!
-          sleep 2
-
-          # 6. Open visible terminal running the install + FlightGear launch
-          xterm -title "FlightGear - Automatic Flight Recording" \
-                -geometry 125x35+40+40 -bg "#1e1e1e" -fg "#d4d4d4" \
-                -e bash /tmp/flightgear_demo.sh > output/xterm.log 2>&1 &
-
-          # 7. Wait for completion (up to 15 minutes for apt download + 60s flight)
-          for i in $(seq 1 900); do
-            if [ -f /tmp/fg_done ]; then
-              break
-            fi
-            sleep 1
-          done
-
-          # 8. Capture final screenshot
-          ffmpeg -y -f x11grab -video_size 1280x720 -framerate 1 -i :99.0 -frames:v 1 output/screenshot.png > output/screenshot.log 2>&1
-
-          # 9. Stop ffmpeg cleanly so MP4 header finalizes properly
-          kill -INT "$REC_PID" 2>/dev/null || true
-          wait "$REC_PID" || true
-          kill "$OB_PID" "$XVFB_PID" 2>/dev/null || true
-
-          # Copy FlightGear log into output/
-          [ -f /tmp/flightgear.log ] && cp /tmp/flightgear.log output/
-
-          # 10. Verify outputs exist and are non-empty
-          if [ ! -f output/capture.mp4 ] || [ ! -s output/capture.mp4 ]; then
-            echo "--- VIDEO LOG ---"
-            cat output/video.log
-            exit 1
-          fi
-          if [ ! -f output/screenshot.png ] || [ ! -s output/screenshot.png ]; then
-            echo "--- SCREENSHOT LOG ---"
-            cat output/screenshot.log
-            exit 1
-          fi
-
-      - name: Upload FlightGear video, screenshot, and logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: flightgear-gui-auto-flight
-          path: output/
+            
