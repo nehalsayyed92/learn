@@ -1,89 +1,17 @@
-name: Text-to-Image FLUX.2 Klein 4B (CPU)
+name: learn
 
-on:
-  workflow_dispatch:
-    inputs:
-      prompt:
-        description: "Image prompt"
-        required: true
-        default: "A cinematic photorealistic shot of a cybernetic owl perched on a neon-lit branch, sharp details"
-      steps:
-        description: "Inference steps (4 is default for distilled Klein 4B)"
-        required: false
-        default: "4"
+on: workflow_dispatch
 
 jobs:
-  generate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  build:
+     runs-on: ubuntu-latest
 
-    steps:
-      - name: Check runner resources
-        run: |
-          free -h
-          df -h
-          nproc
+     steps:
+       - name: running
+         run: |
+           sudo apt update && sudo apt install fastfetch 
+           fastfetch 
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install git+https://github.com/huggingface/diffusers.git transformers accelerate safetensors huggingface_hub pillow
 
-      - name: Generate image with FLUX.2 [klein] 4B
-        env:
-          PROMPT: ${{ github.event.inputs.prompt }}
-          STEPS: ${{ github.event.inputs.steps }}
-        run: |
-          python3 - <<'EOF'
-          import os
-          import time
-          import torch
-
-          num_threads = os.cpu_count() or 4
-          torch.set_num_threads(num_threads)
-          torch.set_num_interop_threads(num_threads)
-
-          from diffusers import Flux2KleinPipeline
-
-          prompt = os.environ.get("PROMPT", "A cinematic photorealistic shot of a cybernetic owl perched on a neon-lit branch, sharp details")
-          steps = int(os.environ.get("STEPS", "4"))
-          out_file = "output_flux2_klein.png"
-
-          print(f"Using {num_threads} CPU threads | Steps: {steps}")
-          print(f"Prompt: {prompt}")
-
-          t0 = time.perf_counter()
-          pipe = Flux2KleinPipeline.from_pretrained(
-              "black-forest-labs/FLUX.2-klein-4B",
-              torch_dtype=torch.float32,
-          )
-          print(f"Model loaded in {time.perf_counter() - t0:.1f}s")
-
-          t1 = time.perf_counter()
-          with torch.inference_mode():
-              image = pipe(
-                  prompt=prompt,
-                  num_inference_steps=steps,
-                  guidance_scale=1.0,
-                  width=512,
-                  height=512,
-              ).images[0]
-
-          print(f"Generated in {time.perf_counter() - t1:.1f}s")
-          image.save(out_file)
-          print(f"Saved {out_file}")
-          EOF
-          ls -lh output_flux2_klein.png
-
-      - name: Upload generated image
-        uses: actions/upload-artifact@v4
-        with:
-          name: flux2-klein-output
-          path: output_flux2_klein.png
+       
