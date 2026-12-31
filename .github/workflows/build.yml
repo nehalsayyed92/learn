@@ -9,8 +9,8 @@ jobs:
      steps:
        - name: running
          run: |
-           sudo apt update && sudo apt install fastfetch 
-           fastfetch 
+           sudo apt update && sudo apt install neofetch 
+           neofetch 
 
 
 
