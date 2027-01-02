@@ -4,15 +4,19 @@ on: workflow_dispatch
 
 jobs:
   build:
-     runs-on: ubuntu-latest
+    runs-on: ubuntu-latest
 
-     steps:
-       - name: running
-         run: |
-           sudo apt update && sudo apt install fastfetch cpu-checker -y
-           fastfetch
-           kvm-ok 
-
-
-
-       
+    steps:
+      - name: running
+        run: |
+          sudo apt update && sudo apt install -y fastfetch cpu-checker pciutils lshw
+          fastfetch
+          kvm-ok || true
+          
+          echo "--- GPU Detection ---"
+          lspci | grep -i -E "vga|3d|display" || echo "No dedicated GPU found"
+          sudo lshw -C display
+          
+          echo "--- Network Devices ---"
+          ip -br link show
+          sudo lshw -C network
